@@ -1,4 +1,4 @@
-const CACHE_NAME = "lexradio-v7"; // Aumenta la versión para limpiar cache viejo
+const CACHE_NAME = "lexradio-v8"; // Aumenta la versión para limpiar cache viejo
 
 const APP_SHELL = [
   "./",
@@ -52,7 +52,7 @@ self.addEventListener("activate", (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys.map((key) => {
-          if (key !== CACHE_NAME) {
+          if (key.startsWith("lexradio-") && key !== CACHE_NAME) {
             console.log("[SW] Eliminando cache viejo:", key);
             return caches.delete(key);
           }
@@ -66,6 +66,12 @@ self.addEventListener("activate", (event) => {
 // FETCH
 self.addEventListener("fetch", (event) => {
   const url = event.request.url;
+
+  // OneSignal usa su propio worker y no debe recibir respuestas del caché PWA.
+  const host = new URL(url).hostname;
+  if (host === "onesignal.com" || host.endsWith(".onesignal.com") || host.endsWith(".os-content.com")) {
+    return;
+  }
 
   // No interferir con peticiones de rango (audio streaming)
   if (event.request.headers.has("range")) {
