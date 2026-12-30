@@ -2649,7 +2649,12 @@
       renderFavoritos();
       cargarProgramacion();
       cargarTop10();
+      setInterval(() => {
+        const list = document.getElementById('top10List');
+        if (list && list.children.length === 0) cargarTop10();
+      }, 30000);
       setInterval(cargarTop10, 3600000);
+      window.addEventListener('focus', cargarTop10);
       cargarEpisodios();
 
       const offlineBanner = document.getElementById('offline-banner');
