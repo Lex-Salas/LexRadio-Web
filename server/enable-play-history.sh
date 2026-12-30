@@ -38,6 +38,8 @@ def step(track, now, s):
                 record({'artist':artist,'title':title,'casttitle':track.get('fullTitle',''),'duration':now-s['first'],'filetype':'Music'},now)
         s['counted']=True
         save_state(s)
+    else:
+        save_state(s)
     return s
 def main():
     init()
