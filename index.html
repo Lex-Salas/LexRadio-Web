@@ -1879,7 +1879,7 @@
   <script>
     // ========== CONFIGURACIÓN ==========
     const STREAM_URL = 'https://stream.zeno.fm/rgfniwauxxdtv';
-    const METADATA_URL = 'https://stream.lexxradio.com/nowplaying';
+    const METADATA_URL = 'https://stream.lexradio.com/nowplaying';
     const DEFAULT_IMAGE = 'https://i.imgur.com/m7xt2YZ.png';
 
     // ========== ELEMENTOS DOM ==========
@@ -2783,7 +2783,7 @@
       const subtitulo = document.getElementById('top10Subtitle');
       const iconos = { up: '▲', down: '▼', same: '▬', new: '★' };
       try {
-        const res = await fetch('https://stream.lexxradio.com/top10', { cache: 'no-store' });
+        const res = await fetch('https://stream.lexradio.com/top10', { cache: 'no-store' });
         if (!res.ok) throw new Error('Top 10 no disponible');
         const data = await res.json();
         if (!Array.isArray(data.canciones)) throw new Error('Datos inválidos');
