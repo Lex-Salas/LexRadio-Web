@@ -436,6 +436,7 @@
     .top10-trend.up { color: #4caf50; }
     .top10-trend.down { color: #ff6b6b; }
     .top10-trend.same { color: rgba(255,255,255,0.4); }
+    .top10-trend.new { color: #ffb020; }
   </style>
 
   <!-- AOS CSS -->
@@ -1812,8 +1813,8 @@
       <p id="top10Subtitle" style="max-width: 600px; margin: 0 auto 10px; color: rgba(255,255,255,0.7); font-size: 0.95em;">
         Las canciones más sonadas de la semana
       </p>
-      <p style="max-width: 600px; margin: 0 auto 25px; color: #ffb020; font-size: 0.8em;">
-        ⚠️ Datos de ejemplo — todavía no conectado a estadísticas reales de reproducción.
+      <p id="top10Status" role="status" style="max-width: 600px; margin: 0 auto 25px; color: #ffb020; font-size: 0.8em;">
+        Recopilando reproducciones reales de LEX RADIO.
       </p>
       <div id="top10List" class="top10-list"></div>
     </section>
@@ -2273,9 +2274,17 @@
         recentlyPlayedList.innerHTML = '<li><span class="rp-song">Todavía no hay historial en esta sesión...</span></li>';
         return;
       }
-      recentlyPlayedList.innerHTML = data.map(item =>
-        `<li><span class="rp-song">${item.label}</span><span class="rp-time">${item.time}</span></li>`
-      ).join('');
+      recentlyPlayedList.replaceChildren(...data.map(item => {
+        const li = document.createElement('li');
+        const song = document.createElement('span');
+        const time = document.createElement('span');
+        song.className = 'rp-song';
+        time.className = 'rp-time';
+        song.textContent = item.label;
+        time.textContent = item.time;
+        li.append(song, time);
+        return li;
+      }));
     }
 
     renderRecentlyPlayed();
@@ -2640,6 +2649,7 @@
       renderFavoritos();
       cargarProgramacion();
       cargarTop10();
+      setInterval(cargarTop10, 3600000);
       cargarEpisodios();
 
       const offlineBanner = document.getElementById('offline-banner');
@@ -2768,28 +2778,34 @@
 
     // ========== LEX TOP 10 ==========
     async function cargarTop10() {
+      const contenedor = document.getElementById('top10List');
+      const estado = document.getElementById('top10Status');
+      const subtitulo = document.getElementById('top10Subtitle');
+      const iconos = { up: '▲', down: '▼', same: '▬', new: '★' };
       try {
-        const res = await fetch('./data/top10.json');
+        const res = await fetch('https://stream.lexxradio.com/top10', { cache: 'no-store' });
+        if (!res.ok) throw new Error('Top 10 no disponible');
         const data = await res.json();
-        const contenedor = document.getElementById('top10List');
-        const iconoTendencia = { up: '▲', down: '▼', same: '▬' };
-
-        if (data.semanaDel) {
-          document.getElementById('top10Subtitle').textContent = `Las canciones más sonadas · ${data.semanaDel}`;
+        if (!Array.isArray(data.canciones)) throw new Error('Datos inválidos');
+        subtitulo.textContent = data.semanaDel ? 'Las canciones más sonadas · ' + data.semanaDel : 'Las canciones más sonadas de los últimos 7 días';
+        contenedor.replaceChildren();
+        const crear = (clase, texto) => {
+          const el = document.createElement('div');
+          el.className = clase;
+          el.textContent = texto;
+          return el;
+        };
+        for (const c of data.canciones.slice(0, 10)) {
+          const item = crear('top10-item', '');
+          const info = crear('top10-info', '');
+          info.append(crear('top10-song', c.cancion), crear('top10-artist', c.artista));
+          const trend = Object.hasOwn(iconos, c.tendencia) ? c.tendencia : 'same';
+          item.append(crear('top10-pos', c.posicion), info, crear('top10-trend ' + trend, iconos[trend]));
+          contenedor.append(item);
         }
-
-        contenedor.innerHTML = (data.canciones || []).map(c => `
-          <div class="top10-item">
-            <div class="top10-pos">${c.posicion}</div>
-            <div class="top10-info">
-              <div class="top10-song">${c.cancion}</div>
-              <div class="top10-artist">${c.artista}</div>
-            </div>
-            <div class="top10-trend ${c.tendencia}">${iconoTendencia[c.tendencia] || ''}</div>
-          </div>
-        `).join('');
+        estado.textContent = !data.canciones.length ? 'Recopilando las primeras reproducciones reales de LEX RADIO.' : data.recopilando ? 'Ranking provisional · recopilando los primeros siete días.' : 'Basado en reproducciones reales de los últimos 7 días · actualización cada hora.';
       } catch (e) {
-        console.error('No se pudo cargar el Top 10:', e);
+        estado.textContent = contenedor.children.length ? 'No se pudo actualizar por ahora; se muestra el último ranking recibido.' : 'El ranking se mostrará cuando estén disponibles las reproducciones reales.';
       }
     }
 
