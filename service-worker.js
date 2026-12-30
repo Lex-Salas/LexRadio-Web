@@ -1,4 +1,4 @@
-const CACHE_NAME = "lexradio-v9"; // Aumenta la versión para limpiar cache viejo
+const CACHE_NAME = "lexradio-v10"; // Aumenta la versión para limpiar cache viejo
 
 const APP_SHELL = [
   "./",
