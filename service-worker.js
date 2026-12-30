@@ -1,4 +1,4 @@
-const CACHE_NAME = "lexradio-v8"; // Aumenta la versión para limpiar cache viejo
+const CACHE_NAME = "lexradio-v9"; // Aumenta la versión para limpiar cache viejo
 
 const APP_SHELL = [
   "./",
@@ -25,6 +25,7 @@ const APP_SHELL = [
 const NEVER_CACHE = [
   'status-json.xsl',
   '/nowplaying',
+  '/top10',
   '/live',
   'itunes.apple.com'
 ];
@@ -83,11 +84,7 @@ self.addEventListener("fetch", (event) => {
     console.log("[SW] Bypass cache para:", url);
     event.respondWith(
       fetch(event.request, {
-        cache: 'no-store',
-        headers: {
-          'Cache-Control': 'no-cache, no-store, must-revalidate',
-          'Pragma': 'no-cache'
-        }
+        cache: 'no-store'
       })
     );
     return;
