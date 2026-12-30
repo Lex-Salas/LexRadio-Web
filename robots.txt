@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://www.lexxradio.com/sitemap.xml
+Sitemap: https://www.lexradio.com/sitemap.xml

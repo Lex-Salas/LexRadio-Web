@@ -13,6 +13,6 @@
 
 ## 🔗 Sitio oficial
 
-[www.lexxradio.com](https://www.lexxradio.com)
+[www.lexradio.com](https://www.lexradio.com)
 
 > **LEX Radio – Tus Recuerdos En El Presente**
