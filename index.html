@@ -437,6 +437,27 @@
     .top10-trend.down { color: #ff6b6b; }
     .top10-trend.same { color: rgba(255,255,255,0.4); }
     .top10-trend.new { color: #ffb020; }
+
+    .top10-participate {
+      max-width: 660px;
+      margin: 20px auto 0;
+      padding: 0 20px;
+      text-align: center;
+    }
+    .top10-participate p { margin-bottom: 12px; color: rgba(255,255,255,0.85); }
+    .top10-participate a {
+      display: inline-block;
+      min-height: 44px;
+      padding: 12px 16px;
+      color: #fff;
+      background: rgba(37,211,102,0.12);
+      border: 1px solid #25d366;
+      border-radius: 12px;
+      font-size: 0.88em;
+      text-decoration: none;
+      line-height: 1.5;
+    }
+    .top10-participate a:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
   </style>
 
   <!-- AOS CSS -->
@@ -1608,7 +1629,7 @@
     <img src="https://i.imgur.com/m7xt2YZ.png" alt="LEX Radio Logo" />
     <h1 class="neon-text">LEX Radio</h1>
     <div class="status-bar">
-      <span id="status-text">🎶 EN VIVO - Tus Recuerdos En El Presente</span>
+      <span id="status-text" role="status">🎶 EN VIVO - Tus Recuerdos En El Presente</span>
     </div>
   </header>
 
@@ -1641,7 +1662,7 @@
       </div>
 
       <div class="audio-controls">
-        <button class="play-btn" id="playBtn">▶️</button>
+        <button class="play-btn" id="playBtn" aria-label="Reproducir">▶️</button>
         <button class="fav-btn" id="favBtn" aria-label="Guardar en favoritas" title="Guardar en favoritas">♡</button>
       </div>
 
@@ -1672,6 +1693,7 @@
       </details>
 
       <!-- ECUALIZADOR -->
+      <p id="nativePlaybackNotice" hidden style="font-size:0.85rem;color:rgba(255,255,255,0.75);margin:12px 0;">Modo de reproducción directa para una escucha más estable.</p>
       <div class="equalizer-section" id="equalizerSection">
         <div class="eq-header">
           <div class="eq-title">🎛️ ECUALIZADOR</div>
@@ -1817,6 +1839,10 @@
         Recopilando reproducciones reales de LEX RADIO.
       </p>
       <div id="top10List" class="top10-list"></div>
+      <div class="top10-participate">
+        <p>¿Cuál debería sonar más?</p>
+        <a href="https://wa.me/50684794991?text=%C2%A1Hola%20LEX%20RADIO!%20Quiero%20pedir%20una%20canci%C3%B3n%20y%20reportar%20mi%20sinton%C3%ADa%20desde%20" target="_blank" rel="noopener noreferrer">💬 Pedí tu canción o reportá tu sintonía</a>
+      </div>
     </section>
 
     <section id="programas-anteriores">
@@ -1883,7 +1909,13 @@
     const DEFAULT_IMAGE = 'https://i.imgur.com/m7xt2YZ.png';
 
     // ========== ELEMENTOS DOM ==========
-    const audio = new Audio(STREAM_URL);
+    // Los navegadores móviles reproducen directamente: Web Audio puede suspender
+    // el sonido al bloquear la pantalla o perder el gesto del usuario.
+    let nativePlayback = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    let audio = new Audio();
+    audio.preload = 'none';
+    if (!nativePlayback) audio.crossOrigin = 'anonymous';
     const playBtn = document.getElementById('playBtn');
     const albumArt = document.getElementById('albumArt');
     const songTitle = document.getElementById('songTitle');
@@ -1914,6 +1946,9 @@
     let source = null;
     let eqFilters = [];
     let animationId = null;
+    let playbackAttempt = 0;
+    let playbackTimer = null;
+    const CONNECTION_TIMEOUT = 25000;
 
     // Frecuencias del ecualizador (Hz)
     const eqBands = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
@@ -1935,11 +1970,11 @@
 
     // ========== INICIALIZACIÓN ==========
     audio.volume = volumeSlider.value;
-    audio.crossOrigin = "anonymous";
     updateVolumeSlider();
-    AOS.init({ duration: 1000, once: true });
+    if (window.AOS) window.AOS.init({ duration: 1000, once: true });
     createParticles();
     createEqualizer();
+    if (nativePlayback) showNativePlaybackNotice();
 
     // ========== CREAR ECUALIZADOR ==========
     function createEqualizer() {
@@ -2073,7 +2108,7 @@
 
     // ========== INICIALIZAR WEB AUDIO API ==========
     function initAudioContext() {
-      if (audioContext) return;
+      if (nativePlayback || audioContext) return;
 
       const AudioContext = window.AudioContext || window.webkitAudioContext;
       audioContext = new AudioContext();
@@ -2096,7 +2131,7 @@
         }
         
         filter.frequency.value = freq;
-        filter.gain.value = 0;
+        filter.gain.value = eqValues[index];
         
         return filter;
       });
@@ -2180,51 +2215,157 @@
     }
 
     // ========== PLAY/PAUSE ==========
+    function showNativePlaybackNotice() {
+      equalizerSection.style.display = 'none';
+      document.getElementById('nativePlaybackNotice').hidden = false;
+    }
+
+    function clearPlaybackTimer() {
+      if (playbackTimer !== null) clearTimeout(playbackTimer);
+      playbackTimer = null;
+    }
+
+    function setPlayerButtons(icon, label) {
+      for (const btn of [playBtn, miniPlayBtn]) {
+        btn.textContent = icon;
+        btn.setAttribute('aria-label', label);
+      }
+    }
+
+    function stopPlayback(message) {
+      ++playbackAttempt; // ignora promesas y eventos de un intento cancelado
+      clearPlaybackTimer();
+      isPlaying = false;
+      isLoading = false;
+      audio.pause();
+      // Cierra la conexión de radio: el próximo toque conecta al punto en vivo.
+      audio.removeAttribute('src');
+      audio.load();
+      setPlayerButtons('▶️', 'Reproducir');
+      statusText.textContent = message;
+      stopVisualizer();
+      albumArt.classList.remove('playing');
+      miniPlayer.classList.add('hidden');
+    }
+
+    function switchToNativePlayback() {
+      if (nativePlayback) return;
+      // Un elemento conectado a Web Audio no puede recuperar la salida directa.
+      // Se reemplaza únicamente al fallar la ruta con ecualizador.
+      const previous = audio;
+      const volume = previous.volume;
+      nativePlayback = true;
+      previous.pause();
+      previous.removeAttribute('src');
+      previous.load();
+      if (animationId !== null) cancelAnimationFrame(animationId);
+      animationId = null;
+      if (audioContext) {
+        try { Promise.resolve(audioContext.close()).catch(() => {}); } catch (_) {}
+      }
+      audioContext = null;
+      analyser = null;
+      source = null;
+      eqFilters = [];
+      audio = new Audio();
+      audio.preload = 'none';
+      audio.volume = volume;
+      bindPlaybackEvents(audio);
+      showNativePlaybackNotice();
+    }
+
+    function failPlayback(attempt, message) {
+      if (attempt !== playbackAttempt || !(isPlaying || isLoading)) return;
+      stopPlayback(message);
+      if (!nativePlayback) {
+        switchToNativePlayback();
+        statusText.textContent = '🔄 Tocá ▶ para reintentar en modo directo';
+      }
+    }
+
+    function startConnectionTimeout(attempt) {
+      clearPlaybackTimer();
+      playbackTimer = setTimeout(() => {
+        failPlayback(attempt, '⚠️ Sin conexión. Tocá ▶ para reintentar');
+      }, CONNECTION_TIMEOUT);
+    }
+
+    function setLiveStatus() {
+      clearPlaybackTimer();
+      statusText.textContent = '🎶 EN VIVO - Tus Recuerdos En El Presente';
+      startVisualizer();
+      albumArt.classList.add('playing');
+    }
+
+    function bindPlaybackEvents(element) {
+      element.addEventListener('error', () => {
+        // Ignora eventos encolados del elemento anterior o al desconectarlo.
+        if (element !== audio || !element.error || !(isPlaying || isLoading)) return;
+        failPlayback(playbackAttempt, '⚠️ Error de transmisión. Tocá ▶ para reintentar');
+      });
+      element.addEventListener('waiting', () => {
+        if (element !== audio || !isPlaying) return;
+        statusText.textContent = '🔄 Recuperando señal...';
+        if (playbackTimer === null) startConnectionTimeout(playbackAttempt);
+      });
+      element.addEventListener('playing', () => {
+        if (element === audio && isPlaying) setLiveStatus();
+      });
+      element.addEventListener('pause', () => {
+        if (element === audio && isPlaying && element.paused) {
+          stopPlayback('🎶 LEX RADIO - Pausado');
+        }
+      });
+      element.addEventListener('ended', () => {
+        if (element === audio && isPlaying) {
+          failPlayback(playbackAttempt, '⚠️ Señal interrumpida. Tocá ▶ para reintentar');
+        }
+      });
+    }
+
+    bindPlaybackEvents(audio);
     playBtn.addEventListener('click', togglePlay);
     miniPlayBtn.addEventListener('click', togglePlay);
 
-    async function togglePlay() {
-      if (isLoading) return;
-      
-      if (isPlaying) {
-        audio.pause();
-        playBtn.innerHTML = '▶️';
-        miniPlayBtn.innerHTML = '▶️';
-        isPlaying = false;
-        statusText.textContent = '🎶 LEX RADIO - Pausado';
-        stopVisualizer();
-        albumArt.classList.remove('playing');
-      } else {
-        isLoading = true;
-        playBtn.innerHTML = '⏳';
-        miniPlayBtn.innerHTML = '⏳';
-        statusText.textContent = '🔄 Conectando...';
-        
-        if (!audioContext) {
-          initAudioContext();
+    function togglePlay() {
+      if (isPlaying || isLoading) {
+        stopPlayback('🎶 LEX RADIO - Pausado');
+        return;
+      }
+
+      const attempt = ++playbackAttempt;
+      isLoading = true;
+      setPlayerButtons('⏳', 'Cancelar conexión');
+      statusText.textContent = '🔄 Conectando...';
+      startConnectionTimeout(attempt);
+
+      let ready = Promise.resolve();
+      try {
+        if (!nativePlayback) {
+          try {
+            initAudioContext();
+            if (audioContext.state !== 'running') ready = Promise.resolve(audioContext.resume());
+          } catch (error) {
+            console.warn('Ecualizador no disponible; usando audio directo', error);
+            switchToNativePlayback();
+          }
         }
-        
-        if (audioContext.state === 'suspended') {
-          await audioContext.resume();
-        }
-        
-        audio.load();
-        audio.play().then(() => {
-          playBtn.innerHTML = '⏸️';
-          miniPlayBtn.innerHTML = '⏸️';
+        audio.src = STREAM_URL;
+        // Llamar play() dentro del toque del usuario, sin esperar una promesa.
+        const playing = audio.play();
+        Promise.all([playing, ready]).then(() => {
+          if (attempt !== playbackAttempt || !isLoading) return;
           isPlaying = true;
           isLoading = false;
-          statusText.textContent = '🎶 EN VIVO - Tus Recuerdos En El Presente';
-          startVisualizer();
+          setPlayerButtons('⏸️', 'Pausar');
+          setLiveStatus();
           startMetadataFetch();
-          albumArt.classList.add('playing');
         }).catch(error => {
-          console.error('Error reproduciendo:', error);
-          playBtn.innerHTML = '▶️';
-          miniPlayBtn.innerHTML = '▶️';
-          isLoading = false;
-          statusText.textContent = '❌ Error de conexión';
+          if (attempt === playbackAttempt) console.warn('No se pudo conectar:', error);
+          failPlayback(attempt, '⚠️ No se pudo conectar. Tocá ▶ para reintentar');
         });
+      } catch (error) {
+        failPlayback(attempt, '⚠️ No se pudo conectar. Tocá ▶ para reintentar');
       }
     }
 
@@ -2368,17 +2509,6 @@
       metadataInterval = setInterval(fetchMetadata, 10000);
     }
 
-    // ========== ERROR HANDLING ==========
-    audio.addEventListener('error', () => {
-      playBtn.innerHTML = '▶️';
-      miniPlayBtn.innerHTML = '▶️';
-      isPlaying = false;
-      isLoading = false;
-      statusText.textContent = '❌ Error de transmisión';
-      stopVisualizer();
-      albumArt.classList.remove('playing');
-    });
-
     // ========== PARTÍCULAS ==========
     function createParticles() {
       const particles = document.getElementById('particles');
@@ -2471,8 +2601,9 @@
 
     // ========== AUTO-RECUPERACIÓN ==========
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && isPlaying) {
-        audio.play().catch(e => console.log('No se pudo reanudar:', e));
+      // No reiniciar una conexión sana al volver de la pantalla bloqueada.
+      if (document.visibilityState === 'visible' && isPlaying && audio.paused) {
+        stopPlayback('🎶 LEX RADIO - Tocá ▶ para reanudar');
       }
     });
 
