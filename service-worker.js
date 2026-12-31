@@ -1,4 +1,4 @@
-const CACHE_NAME = "lexradio-v10"; // Aumenta la versión para limpiar cache viejo
+const CACHE_NAME = "lexradio-v11"; // Aumenta la versión para limpiar cache viejo
 
 const APP_SHELL = [
   "./",
@@ -71,6 +71,12 @@ self.addEventListener("fetch", (event) => {
   // OneSignal usa su propio worker y no debe recibir respuestas del caché PWA.
   const host = new URL(url).hostname;
   if (host === "onesignal.com" || host.endsWith(".onesignal.com") || host.endsWith(".os-content.com")) {
+    return;
+  }
+
+  // El stream de Zeno no termina en /live. Nunca interceptar audio ni
+  // almacenar una respuesta continua (la copia para caché no tiene fin).
+  if (event.request.destination === "audio" || host === "zeno.fm" || host.endsWith(".zeno.fm")) {
     return;
   }
 
